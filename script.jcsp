@@ -1,0 +1,48 @@
+"""Outreach tracker: drafts emails and flags follow-ups. It never sends anything."""
+import csv
+from datetime import date, timedelta
+from pathlib import Path
+
+FILE = Path("prospects.csv")
+COLUMNS = ["organisation", "contact", "email", "status", "last_contacted"]
+FOLLOW_UP_DAYS = 7
+
+# Made-up sample data, created only the first time you run it
+SAMPLE = [
+    ["Example Food Bank", "Marie", "marie@example.org", "new", ""],
+    ["Sample Bakery", "Paul", "paul@example.com", "contacted", "2026-12-01"],
+    ["Demo Theatre", "Lea", "lea@example.org", "replied", "2026-12-05"],
+    ["Test Sports Club", "Hugo", "", "new", ""],
+]
+
+if not FILE.exists():
+    with FILE.open("w", newline="", encoding="utf-8") as f:
+        csv.writer(f).writerows([COLUMNS] + SAMPLE)
+
+with FILE.open(newline="", encoding="utf-8") as f:
+    prospects = list(csv.DictReader(f))
+
+today = date.today()
+Path("drafts").mkdir(exist_ok=True)
+
+for p in prospects:
+    name = p["organisation"]
+    if "@" not in p["email"]:
+        print(f"CHECK     {name}: missing or invalid email")
+    elif p["status"] == "new":
+        text = (f"To: {p['email']}\nSubject: Pro bono support for {name}\n\n"
+                f"Hello {p['contact']},\n\nI'm part of JCSP, a student consultancy. "
+                f"Would you be open to a short chat about how we could help {name}?\n\n"
+                "If you'd rather not hear from us, just let me know.\n\nBest wishes")
+        Path("drafts", f"{name}.txt").write_text(text, encoding="utf-8")
+        p["status"] = "drafted"
+        print(f"DRAFTED   {name}")
+    elif p["status"] == "contacted":
+        sent = date.fromisoformat(p["last_contacted"])
+        if today - sent >= timedelta(days=FOLLOW_UP_DAYS):
+            print(f"FOLLOW UP {name}: no reply since {sent}")
+
+with FILE.open("w", newline="", encoding="utf-8") as f:
+    writer = csv.DictWriter(f, fieldnames=COLUMNS)
+    writer.writeheader()
+    writer.writerows(prospects)
